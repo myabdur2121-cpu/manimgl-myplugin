@@ -67,6 +67,30 @@ def mark_triangle_list(mob) -> None:
         mob.resolution = (0, 0)
 
 
+def texture_path(mob, name: str) -> str:
+    """Path of a TexturedSurface texture on either version.
+
+    master:  ``mob.textures[name].path``
+    1.7.2:   ``mob.texture_paths[name]`` (a plain string).
+    """
+    if hasattr(mob, "textures"):
+        return str(mob.textures[name].path)
+    return str(mob.texture_paths[name])
+
+
+def fill_rgba(mob):
+    """Fill colour of a VMobject as a length-4 array on either version.
+
+    master:  the flat colour lives in ``uniforms["fill_rgba"]``.
+    1.7.2:   it is per-point in ``data["fill_rgba"]``; the first row is
+             returned (the plugin only ever paints uniform fills).
+    """
+    uniforms = getattr(mob, "uniforms", {})
+    if "fill_rgba" in uniforms:
+        return np.asarray(uniforms["fill_rgba"], dtype=float)
+    return np.asarray(mob.data["fill_rgba"][0], dtype=float)
+
+
 class TriangleListCompat:
     """Mixin for Surface subclasses whose points are a triangle list.
 

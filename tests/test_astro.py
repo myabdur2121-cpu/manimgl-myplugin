@@ -15,6 +15,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from manimgl_myplugin.astro.data import BODIES, RingBand, texture_url  # noqa: E402
+from manimgl_myplugin._compat import texture_path as _tex_path, fill_rgba as _fill_rgba
 
 try:
     from manimgl_myplugin.astro import (Saturn, Mars, Moon, Earth, Venus,
@@ -178,8 +179,8 @@ def test_the_rings_shadow_the_globe():
     plain = Saturn(radius=3, shadows=False, light=light)
     shaded = Saturn(radius=3, light=light)
 
-    before = plain.globe.textures["LightTexture"].path
-    after = shaded.globe.textures["LightTexture"].path
+    before = _tex_path(plain.globe, "LightTexture")
+    after = _tex_path(shaded.globe, "LightTexture")
     assert str(after) != str(before), "the texture was not repainted"
 
     a = np.asarray(Image.open(before).convert("L"), dtype=float)
@@ -194,7 +195,7 @@ def test_shadows_off_leaves_the_original_texture():
     if _skip():
         return
     saturn = Saturn(radius=3, shadows=False)
-    assert "2k_saturn" in str(saturn.globe.textures["LightTexture"].path)
+    assert "2k_saturn" in str(_tex_path(saturn.globe, "LightTexture"))
 
 
 # -------------------------------------------------------------- turning --
@@ -292,7 +293,7 @@ def test_point_at_agrees_with_the_texture():
     from PIL import Image
     earth = Earth(radius=3, shadows=False, tilt=0)
     img = np.asarray(Image.open(
-        earth.globe.textures["LightTexture"].path).convert("RGB"))
+        _tex_path(earth.globe, "LightTexture")).convert("RGB"))
     h, w = img.shape[:2]
 
     def is_sea(lat, lon):
@@ -532,7 +533,7 @@ def test_named_and_quality():
     else:
         raise AssertionError("an unknown body should raise")
     mars = Mars(radius=2, quality="4k")
-    assert "4k_mars" in str(mars.globe.textures["LightTexture"].path)
+    assert "4k_mars" in str(_tex_path(mars.globe, "LightTexture"))
 
 
 def test_info_reads_sensibly():
@@ -928,7 +929,7 @@ def test_colour_reaches_the_glyph_fills():
         return
     from manimlib import Circle
     gold = "#F2B33D"
-    wanted = Circle().set_fill(gold, opacity=1.0).uniforms["fill_rgba"]
+    wanted = _fill_rgba(Circle().set_fill(gold, opacity=1.0))
 
     earth = Earth(radius=3, shadows=False)
     routes = (
@@ -938,7 +939,7 @@ def test_colour_reaches_the_glyph_fills():
         earth.label(0, 0, "X", color=gold, follow=False),
     )
     for mob in routes:
-        got = mob[0].uniforms["fill_rgba"]
+        got = _fill_rgba(mob[0])
         assert np.allclose(got, wanted, atol=1e-3), (mob, got, wanted)
 
     # the graticule's little value tags ride the same road
@@ -947,7 +948,7 @@ def test_colour_reaches_the_glyph_fills():
         for sm in sub.get_family():
             if type(sm).__name__ == "Text" and sm.has_points():
                 assert not np.allclose(
-                    sm.uniforms["fill_rgba"][:3], 1.0, atol=1e-3)
+                    _fill_rgba(sm)[:3], 1.0, atol=1e-3)
 
 
 # ----------------------------------------------------------- the star --

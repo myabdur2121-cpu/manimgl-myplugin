@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.cache/
+.pytest_cache/
+
+# never commit credentials
+secrets/
+*.token
+.netrc
+
+# manim output
+media/
+videos/**/media/
+
+# manimgl tex compile cache (lands in cwd when running tests)
+latex_cache/

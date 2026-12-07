@@ -78,7 +78,7 @@ release (1.7.2) as well — including inside
 (`mc.plugins("git+https://github.com/myabdur2121-cpu/manimgl-myplugin.git")`).
 On 1.7.2 the triangle-list convention and the du/dv normal probes are
 written by hand; on master the layer is inert. Known 1.7.2 limits:
-`shapes.from_surface` weld-a-`Cube` reads master's grid layout (2 tests),
+three `shapes` tests (the `from_surface`/weld family) read master's grid layout and fail on 1.7.2,
 and the Sun's corona still needs the master-only glow patch.
 
 **ManimGL only — not Manim Community Edition.** The mobject side subclasses

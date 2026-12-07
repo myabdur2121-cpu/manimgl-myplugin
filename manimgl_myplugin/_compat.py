@@ -32,6 +32,26 @@ from manimlib.mobject.types.surface import Surface
 #: True on manimgl releases (1.7.2) that predate the master APIs above.
 LEGACY = not hasattr(Surface, "set_resolution")
 
+_RECURSE_CACHE: dict = {}
+
+
+def _accepts_recurse(bound_method) -> bool:
+    """Does this ``set_opacity`` take the master-era ``recurse`` kwarg?
+
+    On 1.7.2, ``TexturedSurface.set_opacity(self, opacity)`` dropped the
+    base class's ``recurse`` parameter, yet group fades still call
+    children with ``recurse=...`` — a stock-1.7.2 wart this mixin papers
+    over. Cached per underlying function: cheap inside fade loops.
+    """
+    func = getattr(bound_method, "__func__", bound_method)
+    try:
+        return _RECURSE_CACHE[func]
+    except KeyError:
+        import inspect
+        ok = "recurse" in inspect.signature(func).parameters
+        _RECURSE_CACHE[func] = ok
+        return ok
+
 
 @contextmanager
 def writing(mob):
@@ -136,3 +156,15 @@ class TriangleListCompat:
         result = super().set_points(points)
         self.refresh_triangle_list()
         return result
+
+    def set_opacity(self, opacity, recurse=True):
+        """1.7.2's TexturedSurface.set_opacity lacks ``recurse``, but
+        group fades pass it — accept it on both versions."""
+        parent = super().set_opacity
+        if _accepts_recurse(parent):
+            return parent(opacity, recurse=recurse)
+        parent(opacity)
+        if recurse:
+            for sub in self.submobjects:
+                sub.set_opacity(opacity, recurse=True)
+        return self

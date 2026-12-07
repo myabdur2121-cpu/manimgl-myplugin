@@ -1,0 +1,114 @@
+"""Version compatibility: manimgl git-master vs the pip release (1.7.2).
+
+The mobject side of this package was written against manimgl's master
+branch, which differs from the released 1.7.2 in three ways that matter
+here:
+
+1. ``Surface.get_resolution() / set_resolution()`` exist only on master;
+   1.7.2 keeps a plain ``resolution`` attribute.
+2. ``Mobject.data`` on master is a wrapper with a ``being_written()``
+   write context; on 1.7.2 it is a bare numpy structured array and GPU
+   buffers are refreshed through ``note_changed_data()``.
+3. Master renders a Surface whose resolution is ``(0, 0)`` as a plain
+   **triangle list** and derives flat facet normals in the shader.
+   1.7.2 predates that convention: it draws Surfaces through
+   ``triangle_indices`` (which come out empty for a 0x0 grid — nothing
+   is drawn, silently) and lights them with the ``du_point`` /
+   ``dv_point`` probe fields. Both must be written by hand.
+
+Everything in this module is feature-detected (never version-parsed),
+and on master every shim collapses to the original behaviour.
+
+``LEGACY`` is detected once from the Surface class itself.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+
+import numpy as np
+from manimlib.mobject.types.surface import Surface
+
+#: True on manimgl releases (1.7.2) that predate the master APIs above.
+LEGACY = not hasattr(Surface, "set_resolution")
+
+
+@contextmanager
+def writing(mob):
+    """Write context for ``mob.data`` that works on both versions.
+
+    master:  delegates to ``data.being_written()``.
+    1.7.2:   yields the bare array, then marks the data changed so the
+             GPU buffers are refreshed.
+    """
+    data = mob.data
+    if hasattr(data, "being_written"):
+        with data.being_written() as d:
+            yield d
+    else:
+        yield data
+        note = getattr(mob, "note_changed_data", None)
+        if note is not None:
+            note()
+
+
+def surface_resolution(mob) -> tuple[int, int]:
+    """``(nu, nv)`` of a Surface on either version."""
+    if hasattr(mob, "get_resolution"):
+        return tuple(mob.get_resolution())
+    return tuple(mob.resolution)
+
+
+def mark_triangle_list(mob) -> None:
+    """Declare that ``mob``'s points are a plain triangle list."""
+    if hasattr(mob, "set_resolution"):
+        mob.set_resolution((0, 0))
+    else:
+        mob.resolution = (0, 0)
+
+
+class TriangleListCompat:
+    """Mixin for Surface subclasses whose points are a triangle list.
+
+    On master it is inert — the renderer understands ``(0, 0)``
+    natively. On 1.7.2 it supplies what the older renderer needs:
+    identity ``triangle_indices`` (three consecutive points per face)
+    and ``du_point`` / ``dv_point`` probes chosen as the other two
+    corners of each triangle, which makes the shader's
+    ``cross(du - p, dv - p)`` the *exact* flat facet normal.
+
+    Must come before the Surface class in the MRO::
+
+        class OBJMobject(TriangleListCompat, Surface): ...
+    """
+
+    def compute_triangle_indices(self):
+        if LEGACY and tuple(getattr(self, "resolution", ()) or ()) == (0, 0):
+            self.triangle_indices = np.arange(
+                self.get_num_points(), dtype=int
+            )
+            return self.triangle_indices
+        parent = getattr(super(), "compute_triangle_indices", None)
+        return parent() if parent is not None else None
+
+    def refresh_triangle_list(self):
+        """1.7.2 only: rewrite indices and normal probes from the
+        current points. No-op on master."""
+        if not LEGACY:
+            return self
+        points = np.asarray(self.get_points(), dtype=np.float32)
+        count = len(points)
+        self.triangle_indices = np.arange(count, dtype=int)
+        if count and count % 3 == 0:
+            tri = points.reshape(-1, 3, 3)
+            self.data["du_point"] = np.roll(tri, -1, axis=1).reshape(-1, 3)
+            self.data["dv_point"] = np.roll(tri, -2, axis=1).reshape(-1, 3)
+            note = getattr(self, "note_changed_data", None)
+            if note is not None:
+                note()
+        return self
+
+    def set_points(self, points):
+        result = super().set_points(points)
+        self.refresh_triangle_list()
+        return result

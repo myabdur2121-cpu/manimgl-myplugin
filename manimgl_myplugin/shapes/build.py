@@ -266,7 +266,8 @@ def from_surface(mob, name: str | None = None, weld: bool = True) -> MeshData:
         merged = _merge(parts, name)
         return merged.weld() if weld else merged
 
-    nu, nv = mob.get_resolution()
+    from .._compat import surface_resolution
+    nu, nv = surface_resolution(mob)
     points = np.asarray(mob.get_points(), dtype=np.float32)
     if nu * nv != len(points):
         raise ValueError(f"{name}: resolution {nu}x{nv} does not account for "

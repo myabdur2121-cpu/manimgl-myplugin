@@ -32,6 +32,7 @@ from manimlib.mobject.types.dot_cloud import DotCloud
 from manimlib.mobject.types.vectorized_mobject import VGroup, VMobject
 
 from ..obj.loader import CACHE_DIR, MODELS_DIR, fetch_model
+from .._compat import writing
 from ..obj.mobject import OBJMobject
 from ..shapes import revolve
 from .data import BODIES, BodyFacts, RingBand, texture_url
@@ -321,7 +322,7 @@ class Body(Group):
         sample = strip[np.clip((u * (len(strip) - 1)).astype(int),
                                0, len(strip) - 1)]
 
-        with ring.data.being_written() as data:
+        with writing(ring) as data:
             data["rgba"][:, :3] = sample[:, :3]
             data["rgba"][:, 3] = sample[:, 3] * band.opacity
         ring._shade_lam = None
@@ -452,7 +453,7 @@ class Body(Group):
             base = getattr(ring, "_base_rgb", None)
             if base is None:
                 continue
-            with ring.data.being_written() as data:
+            with writing(ring) as data:
                 rgb = base.copy()
                 rgb[blocked] *= 1.0 - 0.92 * power
                 data["rgba"][:, :3] = rgb

@@ -28,6 +28,8 @@ from manimlib.constants import LEFT, ORIGIN, OUT, RIGHT, WHITE
 from manimlib.mobject.mobject import Group, Mobject
 from manimlib.mobject.types.dot_cloud import DotCloud
 from manimlib.mobject.types.surface import Surface, TexturedSurface
+
+from .._compat import TriangleListCompat, mark_triangle_list, writing
 from manimlib.mobject.types.vectorized_mobject import VMobject
 from manimlib.utils.color import color_to_rgb, rgb_to_color
 from manimlib.utils.rate_functions import smooth
@@ -65,7 +67,7 @@ def _normalize(v: np.ndarray) -> np.ndarray:
 #  OBJMobject
 # ============================================================================
 
-class OBJMobject(Surface):
+class OBJMobject(TriangleListCompat, Surface):
     """
     A Wavefront .obj model you can drop straight into a ManimGL scene.
 
@@ -366,7 +368,7 @@ class OBJMobject(Surface):
     def set_face_colors(self, rgb: np.ndarray, opacity=None):
         """Paint the model from an ``(F, 3)`` array of rgb values in [0, 1]."""
         rgb = np.asarray(rgb, dtype=np.float32).reshape(-1, 3)
-        with self.data.being_written() as data:
+        with writing(self) as data:
             data["rgba"][:, :3] = np.repeat(rgb, 3, axis=0)
             if opacity is not None:
                 op = np.asarray(opacity, dtype=np.float32).reshape(-1)
@@ -439,7 +441,7 @@ class OBJMobject(Surface):
 
         if str(per).lower() == "corner":
             rgb = sample(uv.reshape(-1, 2))                         # (3F, 3)
-            with self.data.being_written() as data:
+            with writing(self) as data:
                 data["rgba"][:, :3] = np.clip(rgb * brighten, 0.0, 1.0)
             self._shade_lam = None
             return self
@@ -642,7 +644,7 @@ class OBJMobject(Surface):
         mask = np.repeat(self.mesh.match_faces(pattern, kind, regex), 3)
         if not mask.any():
             return self
-        with self.data.being_written() as data:
+        with writing(self) as data:
             if color is not None:
                 data["rgba"][mask, :3] = _rgb(color)
             if opacity is not None:
@@ -669,7 +671,7 @@ class OBJMobject(Surface):
         normals = self.mesh.corner_normals(smooth=True)
         lam = ambient + strength * np.clip(normals @ light, 0, 1)
         base = self._unshaded_rgb()
-        with self.data.being_written() as data:
+        with writing(self) as data:
             data["rgba"][:, :3] = np.clip(base * lam[:, None], 0, 1)
         self.set_shading(0.0, 0.0, 0.0)
         self._shade_lam = lam
@@ -694,7 +696,7 @@ class OBJMobject(Surface):
         """Back to the GPU's flat per-face shading (the default)."""
         if self._shade_lam is not None:
             base = self._unshaded_rgb()
-            with self.data.being_written() as data:
+            with writing(self) as data:
                 data["rgba"][:, :3] = base
             self._shade_lam = None
         self.set_shading(*self.default_shading)
@@ -758,7 +760,7 @@ class OBJMobject(Surface):
         )
         part.set_points(self.get_points().reshape(-1, 3, 3)[mask].reshape(-1, 3))
         if "color" not in kwargs and "color_by" not in kwargs:
-            with part.data.being_written() as data:
+            with writing(part) as data:
                 data["rgba"] = self.data["rgba"].reshape(-1, 3, 4)[mask].reshape(-1, 4)
             part._shade_lam = None
         part.set_shading(*self.get_shading())
@@ -871,7 +873,7 @@ class OBJMobject(Surface):
 #  A group of parts
 # ============================================================================
 
-class OBJTextured(TexturedSurface):
+class OBJTextured(TriangleListCompat, TexturedSurface):
     """
     An :class:`OBJMobject` painted by a real texture lookup in the shader.
 
@@ -894,10 +896,11 @@ class OBJTextured(TexturedSurface):
         self.resize_points(len(src.data))
         # Zero resolution is how the shader is told these points are a plain
         # list of triangles rather than a grid.
-        self.set_resolution((0, 0))
+        mark_triangle_list(self)
         self.data["point"] = src.data["point"]
         self.data["opacity"][:, 0] = src.data["rgba"][:, 3]
         self.data["im_coords"] = self.corner_uvs()
+        self.refresh_triangle_list()
 
     def corner_uvs(self) -> np.ndarray:
         """``(3F, 2)`` image coordinates, one per triangle corner."""
